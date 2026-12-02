@@ -1,0 +1,220 @@
+// =============================================================================
+// EPSO AD5 2026 dashboard - DAX
+// PART A: two selector tables  -> create each with  Modellazione > Nuova tabella
+// PART B: all measures         -> paste the whole block in  Visualizzazione query DAX,
+//                                 run it, then click "Aggiorna modello" (adds them to _Measures)
+// Requires the measure [Applicants] created in Step 3.
+// =============================================================================
+
+
+// ---------------------------------------------------------------- PART A1
+// Nuova tabella #1  (Y axis / denominator)
+Sel_Y =
+DATATABLE (
+    "ID", INTEGER,
+    "Label", STRING,
+    {
+        { 1, "Applicants per 1,000 graduates (25-34)" },
+        { 2, "Applicants per 100k inhabitants" }
+    }
+)
+
+
+// ---------------------------------------------------------------- PART A2
+// Nuova tabella #2  (X axis / explanatory variable)
+Sel_X =
+DATATABLE (
+    "ID", INTEGER,
+    "Label", STRING,
+    {
+        { 1, "Youth unemployment 15-24, 2025 (%)" },
+        { 2, "Graduate unemployment 25-39, 2025 (%)" },
+        { 3, "EPSO / local net pay, real (price-adjusted)" },
+        { 4, "EPSO / local net pay, nominal" },
+        { 5, "Graduate net pay 2026 (PPS, EUR)" },
+        { 6, "Real wage change 2019-2025 (%)" },
+        { 7, "Real wage change 2010-2025 (%)" },
+        { 8, "Price level index 2024 (EU27 = 100)" }
+    }
+)
+
+
+// ---------------------------------------------------------------- PART B
+// Paste everything from DEFINE to the end into Visualizzazione query DAX.
+DEFINE
+    // ---------- Base counts and rates
+    MEASURE '_Measures'[Population] =
+        SUM ( Fact_Population[PopTotal] )
+    MEASURE '_Measures'[Graduates 25-34] =
+        SUM ( Fact_Population[Graduates25_34] )
+    MEASURE '_Measures'[Applicants per 100k] =
+        DIVIDE ( [Applicants], [Population] ) * 100000
+    MEASURE '_Measures'[Applicants per 1000 Graduates] =
+        DIVIDE ( [Applicants], [Graduates 25-34] ) * 1000
+    MEASURE '_Measures'[Share of Applicants] =
+        DIVIDE ( [Applicants], CALCULATE ( [Applicants], REMOVEFILTERS ( Dim_Country ) ) )
+    MEASURE '_Measures'[EU Rate per 100k] =
+        CALCULATE ( [Applicants per 100k], REMOVEFILTERS ( Dim_Country ) )
+    MEASURE '_Measures'[EU Rate per 1000 Graduates] =
+        CALCULATE ( [Applicants per 1000 Graduates], REMOVEFILTERS ( Dim_Country ) )
+
+    // ---------- Explanatory variables (one row per country -> AVERAGE = the country value)
+    MEASURE '_Measures'[Youth Unemployment] =
+        AVERAGE ( Fact_Unemployment[YouthUnemp15_24] )
+    MEASURE '_Measures'[Graduate Unemployment] =
+        AVERAGE ( Fact_Unemployment[GradUnemp25_39] )
+    MEASURE '_Measures'[Grad Gross 2026] =
+        AVERAGE ( Fact_Salaries[GradGross2026] )
+    MEASURE '_Measures'[Grad Net 2026] =
+        AVERAGE ( Fact_Salaries[GradNet2026] )
+    MEASURE '_Measures'[Grad Net 2026 Low] =
+        AVERAGE ( Fact_Salaries[GradNet2026_Low] )
+    MEASURE '_Measures'[Grad Net 2026 High] =
+        AVERAGE ( Fact_Salaries[GradNet2026_High] )
+    MEASURE '_Measures'[Net to Gross] =
+        AVERAGE ( Fact_Salaries[NetToGross] )
+    MEASURE '_Measures'[Grad Net 2026 PPS] =
+        AVERAGE ( Fact_Salaries[GradNet2026_PPS] )
+    MEASURE '_Measures'[EPSO Net Annual] =
+        AVERAGE ( Fact_Salaries[EPSONetAnnual] )
+    MEASURE '_Measures'[EPSO to Local Nominal] =
+        AVERAGE ( Fact_Salaries[EPSOToLocalNet_Nominal] )
+    MEASURE '_Measures'[EPSO to Local Real] =
+        AVERAGE ( Fact_Salaries[EPSOToLocalNet_Real] )
+    MEASURE '_Measures'[Real Wage Change 2019-2025] =
+        AVERAGE ( Fact_Prices[RealWageChange2019_2025] )
+    MEASURE '_Measures'[Real Wage Change 2010-2025] =
+        AVERAGE ( Fact_Prices[RealWageChange2010_2025] )
+    MEASURE '_Measures'[Price Level Index] =
+        AVERAGE ( Fact_Prices[PLI2024] )
+
+    // ---------- Selectors (slicers on Sel_Y[Label] and Sel_X[Label])
+    MEASURE '_Measures'[Selected Y Label] =
+        SELECTEDVALUE ( Sel_Y[Label], "Applicants per 1,000 graduates (25-34)" )
+    MEASURE '_Measures'[Selected X Label] =
+        SELECTEDVALUE ( Sel_X[Label], "Youth unemployment 15-24, 2025 (%)" )
+    MEASURE '_Measures'[Selected Y Value] =
+        SWITCH (
+            SELECTEDVALUE ( Sel_Y[ID], 1 ),
+            1, [Applicants per 1000 Graduates],
+            2, [Applicants per 100k]
+        )
+    MEASURE '_Measures'[EU Selected Y] =
+        SWITCH (
+            SELECTEDVALUE ( Sel_Y[ID], 1 ),
+            1, [EU Rate per 1000 Graduates],
+            2, [EU Rate per 100k]
+        )
+    MEASURE '_Measures'[Selected X Value] =
+        SWITCH (
+            SELECTEDVALUE ( Sel_X[ID], 1 ),
+            1, [Youth Unemployment],
+            2, [Graduate Unemployment],
+            3, [EPSO to Local Real],
+            4, [EPSO to Local Nominal],
+            5, [Grad Net 2026 PPS],
+            6, [Real Wage Change 2019-2025],
+            7, [Real Wage Change 2010-2025],
+            8, [Price Level Index]
+        )
+    MEASURE '_Measures'[Y vs EU Average] =
+        DIVIDE ( [Selected Y Value], [EU Selected Y] )
+
+    // ---------- Correlations across the countries visible after slicers
+    MEASURE '_Measures'[Countries in Correlation] =
+        COUNTROWS (
+            FILTER (
+                ADDCOLUMNS ( ALLSELECTED ( Dim_Country[CountryCode] ),
+                    "@x", [Selected X Value], "@y", [Selected Y Value] ),
+                NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] )
+            )
+        )
+    MEASURE '_Measures'[Correlation XY] =
+        VAR T =
+            FILTER (
+                ADDCOLUMNS ( ALLSELECTED ( Dim_Country[CountryCode] ),
+                    "@x", [Selected X Value], "@y", [Selected Y Value] ),
+                NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] )
+            )
+        VAR mx = AVERAGEX ( T, [@x] )
+        VAR my = AVERAGEX ( T, [@y] )
+        VAR cov = SUMX ( T, ( [@x] - mx ) * ( [@y] - my ) )
+        VAR sx = SQRT ( SUMX ( T, ( [@x] - mx ) ^ 2 ) )
+        VAR sy = SQRT ( SUMX ( T, ( [@y] - my ) ^ 2 ) )
+        RETURN IF ( COUNTROWS ( T ) >= 3, DIVIDE ( cov, sx * sy ) )
+    MEASURE '_Measures'[Correlation XY excl Italy] =
+        VAR T =
+            FILTER (
+                ADDCOLUMNS ( ALLSELECTED ( Dim_Country[CountryCode] ),
+                    "@x", [Selected X Value], "@y", [Selected Y Value] ),
+                NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] )
+                    && Dim_Country[CountryCode] <> "IT"
+            )
+        VAR mx = AVERAGEX ( T, [@x] )
+        VAR my = AVERAGEX ( T, [@y] )
+        VAR cov = SUMX ( T, ( [@x] - mx ) * ( [@y] - my ) )
+        VAR sx = SQRT ( SUMX ( T, ( [@x] - mx ) ^ 2 ) )
+        VAR sy = SQRT ( SUMX ( T, ( [@y] - my ) ^ 2 ) )
+        RETURN IF ( COUNTROWS ( T ) >= 3, DIVIDE ( cov, sx * sy ) )
+    MEASURE '_Measures'[Rank Correlation XY] =
+        // Spearman: Pearson correlation computed on ranks (robust to the Italian outlier)
+        VAR T =
+            FILTER (
+                ADDCOLUMNS ( ALLSELECTED ( Dim_Country[CountryCode] ),
+                    "@x", [Selected X Value], "@y", [Selected Y Value] ),
+                NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] )
+            )
+        VAR R =
+            ADDCOLUMNS ( T,
+                "@rx", RANKX ( T, [@x], , ASC ),
+                "@ry", RANKX ( T, [@y], , ASC ) )
+        VAR mx = AVERAGEX ( R, [@rx] )
+        VAR my = AVERAGEX ( R, [@ry] )
+        VAR cov = SUMX ( R, ( [@rx] - mx ) * ( [@ry] - my ) )
+        VAR sx = SQRT ( SUMX ( R, ( [@rx] - mx ) ^ 2 ) )
+        VAR sy = SQRT ( SUMX ( R, ( [@ry] - my ) ^ 2 ) )
+        RETURN IF ( COUNTROWS ( R ) >= 3, DIVIDE ( cov, sx * sy ) )
+
+    // ---------- Who showed up (by test language; table not linked to countries)
+    MEASURE '_Measures'[Test Applicants] =
+        SUM ( Fact_TestLanguage[Applicants] )
+    MEASURE '_Measures'[Test Takers] =
+        SUM ( Fact_TestLanguage[TestTakers] )
+    MEASURE '_Measures'[No-shows] =
+        [Test Applicants] - [Test Takers]
+    MEASURE '_Measures'[Participation Rate] =
+        DIVIDE ( [Test Takers], [Test Applicants] )
+    MEASURE '_Measures'[Participation Rate All] =
+        CALCULATE ( [Participation Rate], REMOVEFILTERS ( Fact_TestLanguage ) )
+    MEASURE '_Measures'[Participation Rate excl Italian] =
+        CALCULATE (
+            [Participation Rate],
+            REMOVEFILTERS ( Fact_TestLanguage ),
+            Fact_TestLanguage[TestLanguage] <> "Italian"
+        )
+    MEASURE '_Measures'[Participation Gap pp] =
+        ( [Participation Rate] - [Participation Rate All] ) * 100
+
+// Check query: shows the main values for every country (default selectors)
+EVALUATE
+    SUMMARIZECOLUMNS (
+        Dim_Country[CountryName],
+        "Applicants", [Applicants],
+        "Per 1000 Graduates", [Applicants per 1000 Graduates],
+        "Per 100k", [Applicants per 100k],
+        "Youth Unemp", [Youth Unemployment],
+        "Grad Net 2026", [Grad Net 2026],
+        "EPSO to Local Real", [EPSO to Local Real]
+    )
+    ORDER BY [Per 1000 Graduates] DESC
+
+EVALUATE
+    ROW (
+        "EU Rate per 1000 Graduates", [EU Rate per 1000 Graduates],
+        "Correlation XY", [Correlation XY],
+        "Correlation XY excl Italy", [Correlation XY excl Italy],
+        "Rank Correlation XY", [Rank Correlation XY],
+        "Countries", [Countries in Correlation],
+        "Participation Rate All", [Participation Rate All],
+        "Participation excl Italian", [Participation Rate excl Italian]
+    )

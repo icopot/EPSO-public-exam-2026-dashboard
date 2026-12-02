@@ -24,6 +24,7 @@ EPSO_Dashboard/
 ├── EPSO_PowerQuery.m        ← Power Query code: one block per table (Step 2)
 ├── EPSO_DAX.dax             ← selector tables + all measures (Step 4)
 ├── data/                    ← 9 CSV files (UTF-8, comma-separated, dot as decimal separator)
+├── images/                  ← screenshots of the dashboard
 └── scripts/                 ← Python used to build the CSVs (inputs, tax model, validation)
 ```
 
@@ -41,6 +42,13 @@ EPSO_Dashboard/
 
 `CountryCode` uses Eurostat codes (Greece = `EL`).
 
+### Preview
+
+![Applicants page](images/applicants.png)
+*Figure 1 – "Applicants" page: KPI cards, applicants per 1,000 graduates by country with the EU27 average, X/Y scatter chart with correlations, and country table.*
+
+![Who showed up page](images/who-showed-up.png)
+*Figure 2 – "Who showed up" page: participation in the Part 1 tests (9–13 November 2026) by test language, with test takers and no-shows.*
 ---
 
 ## 2. Sources (primary, with links)
